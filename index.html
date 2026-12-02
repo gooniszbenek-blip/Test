@@ -157,6 +157,11 @@ nav button.on{background:var(--y);color:var(--on-y);transform:translateY(-4px) t
 #set.on{transform:none;pointer-events:auto}.sb{flex:1;overflow-y:auto;padding:4px 16px 28px}
 .pav.ph{padding:0;overflow:hidden}.pav img{width:100%;height:100%;object-fit:cover;display:block}
 .calm *{animation-duration:.01s!important;transition-duration:.01s!important}
+.chip.o{background:#ff9f1c;color:#17140a}
+.btn{border:2px solid transparent}.row{align-items:stretch}.row>.btn{display:grid;place-items:center;text-align:center}
+.coin .btn{color:var(--on-y)!important;opacity:1!important;background:rgba(255,255,255,.28);border-color:var(--on-y);box-shadow:none;font-size:14px}
+#fs{position:fixed;inset:0;z-index:30;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .3s;display:flex;align-items:flex-end}#fs.on{opacity:1;pointer-events:auto}
+#fs .in{width:100%;max-height:92%;overflow-y:auto;background:var(--bg);border-radius:30px 30px 0 0;padding:20px 18px calc(22px + env(safe-area-inset-bottom,0px));transform:translateY(100%);transition:transform .5s cubic-bezier(.2,.9,.2,1)}#fs.on .in{transform:none}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
 </style>
 </head>
@@ -187,11 +192,11 @@ nav button.on{background:var(--y);color:var(--on-y);transform:translateY(-4px) t
   <section class="view on" id="v-wallet">
    <div class="stage"><div class="coin" id="coin">
     <div class="lbl">Dostępne środki</div>
-    <div class="amt disp">1&nbsp;017,93 <span>zł</span></div>
-    <button class="btn ghost" style="border-color:var(--on-y)" id="wd">Wypłać</button>
+    <div class="amt disp" id="bal"></div>
+    <div class="row"><button class="btn ghost wb" style="border-color:var(--on-y);padding:11px 4px;opacity:.8">Wypłać</button><button class="btn ghost wb" style="border-color:var(--on-y);padding:11px 4px;opacity:.8">Przelej</button><button class="btn ghost wb" style="border-color:var(--on-y);padding:11px 4px;opacity:.8">Wpłać</button></div>
    </div></div>
    <div class="sec">Ostatnie operacje</div>
-   <div class="tile"><b>Brak nowych operacji</b><div class="mut">Wpłaty za ukończone zamówienia pojawią się tutaj po akceptacji klienta.</div></div>
+   <div id="txl"></div>
   </section>
   <section class="view left" id="v-orders">
    <div class="top"><h2>Zamówienia</h2><button class="btn" id="add">+ Dodaj</button></div>
@@ -206,7 +211,7 @@ nav button.on{background:var(--y);color:var(--on-y);transform:translateY(-4px) t
    </div>
   </section>
  <section class="view" id="v-profile"></section>
- <div id="set" class="f"><div class="chh"><button class="ib" id="sbk" aria-label="Wróć"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><h2 style="font-size:17px">Ustawienia</h2></div><div class="sb" id="sb"></div><input type="file" id="pf" accept="image/*" hidden></div>
+ <div id="set" class="f"><div class="chh"><button class="ib" id="sbk" aria-label="Wróć"><svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg></button><h2 style="font-size:17px">Ustawienia</h2></div><div class="sb" id="sb"></div><input type="file" id="pf" accept="image/*" style="position:absolute;left:-9999px;width:1px;height:1px;opacity:0"></div>
  </main>
  <nav id="nav">
   <button data-v="wallet" class="on"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h13v4M3 7v10a2 2 0 002 2h15V9H5a2 2 0 01-2-2zM16 14h2"/></svg>Portfel</button>
@@ -224,6 +229,13 @@ nav button.on{background:var(--y);color:var(--on-y);transform:translateY(-4px) t
  <label>Budżet (zł)</label><input id="n-b" type="number" inputmode="decimal" placeholder="0">
  <label>Co ma zawierać projekt</label><div id="n-r"></div>
  <div class="row" style="margin-top:18px"><button class="btn ghost" id="n-x">Anuluj</button><button class="btn" id="n-s">Dodaj zamówienie</button></div>
+</div></div>
+<div id="fs"><div class="in f">
+ <h2 style="font-size:18px">Zakończenie zamówienia</h2>
+ <div class="mut" id="fi" style="margin-top:6px"></div>
+ <label>Cena końcowa (zł)</label><input id="fp" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0,00">
+ <div id="fr" style="display:none"><label>Powód: dlaczego nie wszystko jest ukończone?</label><input id="ft" placeholder="np. brak materiałów od klienta"></div>
+ <div class="row" style="margin-top:18px"><button class="btn ghost" id="fx">Anuluj</button><button class="btn ok" id="fok">Potwierdź</button></div>
 </div></div>
 <div class="toast" id="toast"></div>
 
@@ -267,7 +279,7 @@ const tilt=(el,m=14)=>{
  el.addEventListener('pointermove',mv);el.addEventListener('pointerleave',rs);el.addEventListener('pointerup',rs);
 };
 tilt($('#coin'),22);tilt($('#lc'),10);
-$('#wd').onclick=()=>toast('Wypłata: funkcja wkrótce');
+document.querySelectorAll('.wb').forEach(b=>b.onclick=()=>toast('Ta opcja jest na razie niedostępna'));
 
 /* nav */
 const order=['wallet','orders','chat','profile'];let cur='wallet';
@@ -283,21 +295,23 @@ const REQ=['Projekt graficzny','Wersja mobilna','Formularz kontaktowy','SEO','Pa
 const tick='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 let orders=store.get('orders2',[]);
 const save=()=>store.set('orders2',orders);
+let wal=store.get('wal',1017.93),tx=store.get('tx',[]);
+const fm=n=>Number(n).toLocaleString('pl-PL',{minimumFractionDigits:2,maximumFractionDigits:2});
 const left=d=>Math.round((new Date(d+'T23:59:59')-new Date())/864e5);
 const fmt=d=>new Date(d+'T12:00').toLocaleDateString('pl-PL',{day:'numeric',month:'long'});
 function renderOrders(){
  $('#ol').innerHTML=orders.map(o=>{
   const l=left(o.d),late=l<0&&!o.fin;
-  const st=o.fin?'<span class="chip g">Ukończone</span>':late?'<span class="chip r">Po terminie</span>':'<span class="chip">W realizacji</span>';
+  const st=o.paid?'<span class="chip g">Zrealizowane</span>':o.sent?'<span class="chip o">Czeka na akceptację</span>':o.fin?'<span class="chip g">Ukończone</span>':late?'<span class="chip r">Po terminie</span>':'<span class="chip">W realizacji</span>';
   return `<div class="ord ${o.fin?'d':''} ${o.open?'open':''}" data-id="${o.id}">
   <div class="oh" data-a="tg"><div><h3>${esc(o.t)}</h3><div class="mut">${esc(o.c)} · ${esc(o.k)}${o.b?' · '+o.b+' zł':''}</div>
-   ${st}<span class="chip n">Termin: ${fmt(o.d)}${!o.fin&&l>=0?' ('+(l===0?'dziś':l+' dni')+')':''}</span>${o.sent?'<span class="chip g">Wysłano do akceptacji</span>':''}</div>
+   ${st}<span class="chip n">Termin: ${fmt(o.d)}${!o.fin&&l>=0?' ('+(l===0?'dziś':l+' dni')+')':''}</span>${o.p?`<span class="chip n">Cena końcowa: ${fm(o.p)} zł</span>`:''}${o.paid?`<span class="chip g">+${fm(Math.round(o.p*60)/100)} zł w portfelu</span>`:''}</div>
    <svg class="chev" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></div>
-  <div class="ob"><div class="mut" style="margin-bottom:4px">Wymagania zamówienia (zaznacz, co jest zrobione)</div>
+  <div class="ob">${o.reason?`<div class="mut" style="margin-bottom:8px">Powód niepełnego ukończenia: ${esc(o.reason)}</div>`:''}<div class="mut" style="margin-bottom:4px">Wymagania zamówienia (zaznacz, co jest zrobione)</div>
   ${o.r.map(i=>`<div class="chk ${o.done.includes(i)?'on':''}" data-a="ck" data-i="${i}"><div class="box">${tick}</div><span>${REQ[i]}</span></div>`).join('')}
   <div class="acts">
-   <button class="btn ${o.fin?'ghost':'ok'}" data-a="fin">${o.fin?'Cofnij ukończenie':'Oznacz jako ukończone'}</button>
-   <button class="btn" data-a="snd" ${o.sent?'disabled':''}>${o.sent?'Pliki wysłane do akceptacji':'Wyślij pliki do akceptacji'}</button>
+   ${o.sent?`<div class="mut">${o.paid?'Zamówienie zrealizowane. 60% ceny końcowej trafiło do portfela.':'Pliki wysłane. Akceptacja klienta trwa zwykle od 10 minut do godziny.'}</div>`:`<button class="btn ${o.fin?'ghost':'ok'}" data-a="fin">${o.fin?'Cofnij ukończenie':'Oznacz jako ukończone'}</button>
+   <button class="btn" data-a="snd">Wyślij pliki do akceptacji</button>`}<button class="btn ghost" data-a="del">Usuń zamówienie</button>
   </div></div></div>`}).join('')||'<div class="tile mut">Brak zamówień. Dodaj pierwsze.</div>';
  document.querySelectorAll('.ord').forEach(el=>tilt(el,4));
 }
@@ -305,8 +319,9 @@ $('#ol').onclick=e=>{const a=e.target.closest('[data-a]');if(!a)return;const o=o
  const t=a.dataset.a;
  if(t==='tg')o.open=!o.open;
  if(t==='ck'){const i=+a.dataset.i;o.done=o.done.includes(i)?o.done.filter(x=>x!==i):[...o.done,i]}
- if(t==='fin'){o.fin=!o.fin;toast(o.fin?'Zamówienie ukończone':'Przywrócono do realizacji')}
- if(t==='snd'){o.sent=true;o.fin=true;toast('Pliki wysłane do akceptacji')}
+ if(t==='fin'){if(o.fin){o.fin=false;o.p=0;toast('Przywrócono do realizacji')}else{openFin(o,'fin');return}}
+ if(t==='del'){if(!a.dataset.arm){a.dataset.arm=1;a.textContent='Dotknij ponownie, aby usunąć';return}orders=orders.filter(x=>x!==o);toast('Zamówienie usunięte')}
+ if(t==='snd'){openFin(o,'snd');return}
  save();renderOrders()};
 /* add order */
 $('#n-r').innerHTML=REQ.map((r,i)=>`<div class="chk" data-i="${i}"><div class="box">${tick}</div><span>${r}</span></div>`).join('');
@@ -356,11 +371,11 @@ let sk=store.get('sk',['React','Node.js','TypeScript','Figma']),st=store.get('st
 function renderProfile(){
  const act=orders.filter(o=>!o.fin).length,fin=orders.filter(o=>o.fin).length,tot=orders.reduce((a,o)=>a+o.r.length,0),dn=orders.reduce((a,o)=>a+o.done.length,0),pc=tot?Math.round(dn/tot*100):0,xp=fin*100+dn*10,dk=document.documentElement.dataset.theme==='dark';
  const sw=(v,l,on)=>`<div class="swr" data-a="sw" data-v="${v}"><span>${l}</span><div class="sw ${on?'on':''}"></div></div>`;
- $('#v-profile').innerHTML=`<div class="pc"><div class="cover"></div><div class="pav ${S.photo?'ph':''}" id="pav">${S.photo?`<img src="${S.photo}" alt="">`:bee()}</div><h2>${esc(S.name)}</h2><div class="mut">${esc(S.role)}</div>${S.bio?`<div style="margin-top:6px">${esc(S.bio)}</div>`:''}<span class="chip g">Aktywny</span>
+ $('#v-profile').innerHTML=`<div class="pc"><div class="cover"></div><div class="pav ${S.photo?'ph':''}" id="pav">${S.photo?`<img src="${S.photo}" alt="">`:bee()}</div><h2>${esc(S.name)}</h2><div class="mut">${esc(S.role)}</div>${S.bio?`<div style="margin-top:6px">${esc(S.bio)}</div>`:''}<span class="chip g">Aktywny</span><label for="pf" class="chip n" style="cursor:pointer">Zmień zdjęcie</label>
 <div class="xp"><div class="row2"><b>Poziom ${1+Math.floor(xp/100)}</b><span class="mut">${xp%100} / 100 XP</span></div><div class="bar"><i style="width:${xp%100}%"></i></div></div></div>
 <div class="row"><div class="tile st"><b class="disp">${act}</b><div class="mut">Aktywne</div></div><div class="tile st"><b class="disp">${fin}</b><div class="mut">Ukończone</div></div><div class="tile st"><b class="disp">${pc}%</b><div class="mut">Postęp</div></div></div>
 <div class="sec">Umiejętności (dotknij, aby zmienić)</div><div class="chips">${SK.map(s=>`<button data-a="sk" data-v="${s}" class="${sk.includes(s)?'on':''}">${s}</button>`).join('')}</div>
-<div class="sec">Konto</div><div class="tile"><div class="kv"><span class="mut">Login</span><b>wbassa1</b></div><div class="kv"><span class="mut">Stanowisko</span><b>${esc(S.role)}</b></div><div class="kv"><span class="mut">E-mail</span><b>${esc(S.email)}</b></div><div class="kv"><span class="mut">Portfel</span><b>1 017,93 zł</b></div></div>
+<div class="sec">Konto</div><div class="tile"><div class="kv"><span class="mut">Login</span><b>wbassa1</b></div><div class="kv"><span class="mut">Stanowisko</span><b>${esc(S.role)}</b></div><div class="kv"><span class="mut">E-mail</span><b>${esc(S.email)}</b></div><div class="kv"><span class="mut">Portfel</span><b>${fm(wal)} zł</b></div></div>
 <button class="btn w" data-a="set" style="margin:22px 0 12px">Ustawienia</button>
 <button class="btn ghost w" data-a="out">Wyloguj się</button>`;
  tilt($('#pav'),30)}
@@ -376,7 +391,7 @@ const tgl=(k,l)=>`<div class="swr" data-a="tg" data-k="${k}"><span>${l}</span><d
 const fld=(f,l,t)=>`<label>${l}</label><input data-f="${f}" value="${esc(S[f])}" ${t||''}>`;
 function renderSet(){
  const sc=$('#sb').scrollTop,dk=document.documentElement.dataset.theme==='dark';
- $('#sb').innerHTML=`<div class="sec">Zdjęcie profilowe</div><div class="tile" style="text-align:center"><div class="pav ${S.photo?'ph':''}" style="margin:6px auto 14px">${S.photo?`<img src="${S.photo}" alt="">`:bee()}</div><div class="row"><button class="btn" data-a="ph">Wybierz zdjęcie</button><button class="btn ghost" data-a="rp">Usuń</button></div></div>
+ $('#sb').innerHTML=`<div class="sec">Zdjęcie profilowe</div><div class="tile" style="text-align:center"><div class="pav ${S.photo?'ph':''}" style="margin:6px auto 14px">${S.photo?`<img src="${S.photo}" alt="">`:bee()}</div><div class="row"><label class="btn" for="pf" style="display:grid;place-items:center;cursor:pointer">Wybierz zdjęcie</label><button class="btn ghost" data-a="rp">Usuń</button></div></div>
 <div class="sec">Dane osobowe</div><div class="tile">${fld('name','Imię i nazwisko')}${fld('role','Stanowisko')}${fld('phone','Telefon','type="tel"')}${fld('city','Miasto')}${fld('bio','O mnie','maxlength="140"')}</div>
 <div class="sec">Bezpieczeństwo</div><div class="tile"><div class="kv"><span class="mut">Obecny e-mail</span><b>${esc(S.email)}</b></div><label>Nowy adres e-mail</label><input id="ne" type="email" placeholder="nowy@adres.pl"><button class="btn w" data-a="em" style="margin-top:10px">Zmień e-mail</button></div>
 <div class="tile"><b>Zmiana hasła</b><label>Obecne hasło</label><input id="op" type="password"><label>Nowe hasło (min. 8 znaków)</label><input id="np" type="password"><label>Powtórz nowe hasło</label><input id="rp2" type="password"><button class="btn w" data-a="pw" style="margin-top:10px">Zmień hasło</button></div>
@@ -401,7 +416,24 @@ $('#sb').onclick=e=>{const a=e.target.closest('[data-a]');if(!a)return;const t=a
   if(t==='rs')S={...DS,name:S.name,role:S.role,email:S.email,pass:S.pass,photo:S.photo,tfa:S.tfa};
   toast('Gotowe')}
  sS();applyS();renderSet()};
-$('#pf').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=300;const s=Math.min(im.width,im.height);c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,300,300);S.photo=c.toDataURL('image/jpeg',.85);sS();renderSet();toast('Zdjęcie zapisane')};im.src=r.result};r.readAsDataURL(f);e.target.value=''};
+$('#pf').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas');c.width=c.height=300;const s=Math.min(im.width,im.height);c.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,300,300);S.photo=c.toDataURL('image/jpeg',.85);sS();renderSet();renderProfile();toast('Zdjęcie zapisane')};im.src=r.result};r.readAsDataURL(f);e.target.value=''};
+/* zakończenie zamówienia i portfel */
+let fz=null;
+function openFin(o,m){const n=o.r.length-o.done.length;fz={o,m};
+ $('#fi').textContent=n?`Zaznaczone ${o.done.length} z ${o.r.length} wymagań. Podaj powód i cenę końcową.`:'Wszystkie wymagania zaznaczone. Podaj cenę końcową.';
+ $('#fr').style.display=n?'block':'none';$('#ft').value=o.reason||'';$('#fp').value=o.p||'';$('#fs').classList.add('on')}
+$('#fx').onclick=()=>$('#fs').classList.remove('on');
+$('#fok').onclick=()=>{const o=fz.o,m=fz.m,p=parseFloat($('#fp').value.replace(',','.')),n=o.r.length-o.done.length,t=$('#ft').value.trim();
+ if(!(p>0)){toast('Wpisz cenę końcową');return}
+ if(n&&t.length<3){toast('Podaj powód');return}
+ o.p=Math.round(p*100)/100;o.reason=n?t:'';o.fin=true;
+ if(m==='snd'){o.sent=true;o.acc=Date.now()+(10+Math.random()*50)*6e4;toast('Pliki wysłane do akceptacji')}else toast('Zamówienie ukończone');
+ save();renderOrders();$('#fs').classList.remove('on')};
+function renderWallet(){$('#bal').innerHTML=fm(wal).replace(/\s/g,'&nbsp;')+' <span>zł</span>';
+ $('#txl').innerHTML=tx.length?tx.slice(0,15).map(x=>`<div class="tile"><div class="row2"><b>${esc(x.t)}</b><b style="color:#3fb950">+${fm(x.a)} zł</b></div><div class="mut">60% ceny końcowej · ${new Date(x.d).toLocaleString('pl-PL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div></div>`).join(''):'<div class="tile"><b>Brak nowych operacji</b><div class="mut">60% ceny końcowej trafi tutaj po akceptacji klienta.</div></div>'}
+function payTick(){let c=0;orders.forEach(o=>{if(o.sent&&!o.paid&&Date.now()>=o.acc){o.paid=1;const a=Math.round(o.p*60)/100;wal=Math.round((wal+a)*100)/100;tx.unshift({t:o.t,a,d:Date.now()});c=1;toast('Zrealizowane: +'+fm(a)+' zł')}});
+ if(c){store.set('wal',wal);store.set('tx',tx);save();renderOrders();renderWallet()}}
+setInterval(payTick,15000);payTick();renderWallet();
 </script>
 </body>
 </html>
